@@ -53,10 +53,11 @@ details ol{margin:0 0 12px;padding-left:20px}
 .step{display:grid;grid-template-columns:52px minmax(0,1fr) 52px;gap:6px;align-items:center}
 .step button{font-size:24px;background:var(--bg)}
 .step input{width:100%;text-align:center;font:700 40px "Barlow Condensed",Inter,sans-serif;background:transparent;border:0;color:var(--ink)}
-.fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:6px}
+.fields{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:6px}
 .fields label{font-size:13px;color:var(--mut);display:block;text-align:center}
 .sets{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
 .sets button{background:var(--bg);font-size:15px;min-height:38px}
+.sets button.editing{background:var(--ink);color:var(--bg)}
 .feel{display:flex;gap:6px;margin-top:8px}.feel button{flex:1;font-size:14px;background:var(--bg)}.feel .on{background:var(--ink);color:var(--bg)}
 .row{display:flex;gap:8px;margin-top:10px}.row>*{flex:1}
 .restbar{position:fixed;left:0;right:0;bottom:0;background:var(--ink);color:var(--bg);display:none;align-items:center;gap:10px;padding:10px max(4vw,14px) calc(10px + env(safe-area-inset-bottom))}
@@ -192,8 +193,9 @@ function runV(){const D=S.draft,p=P[D.seance],e=p.ex[D.cur],d=D.slots[e.k],v=var
  <div class="fields"><div><label for="kg">Charge (kg)</label><div class="step"><button data-act="kg" data-d="-1" aria-label="Moins de charge">−</button><input id="kg" inputmode="decimal" value="${d.kg!=null?kgS(d.kg):""}" placeholder="kg"><button data-act="kg" data-d="1" aria-label="Plus de charge">+</button></div></div>
  <div><label for="rp">Répétitions</label><div class="step"><button data-act="rp" data-d="-1" aria-label="Moins de répétitions">−</button><input id="rp" inputmode="numeric" value="${d.r}"><button data-act="rp" data-d="1" aria-label="Plus de répétitions">+</button></div></div></div>
  <input class="note" id="sn" placeholder="Commentaire de cette série (facultatif)" value="${esc(d.sn||"")}">
- <button class="cta" data-act="set">${n>=e.s?"Ajouter une série":"Valider la série "+(n+1)+" / "+e.s}</button>
- <div class="sets">${d.sets.map((x,i)=>`<button data-act="unset" data-i="${i}" aria-label="Supprimer la série ${i+1}">${i+1} · ${kgS(x.kg)} kg × ${x.r}${x.n?" · note":""} ✕</button>`).join("")}</div>${setNotes(d.sets)?`<p class="sm mut" style="margin:0">${esc(setNotes(d.sets))}</p>`:""}
+ <button class="cta" data-act="set">${d.edit!=null?"Enregistrer la série "+(d.edit+1):n>=e.s?"Ajouter une série":"Valider la série "+(n+1)+" / "+e.s}</button>
+ ${d.edit!=null?`<div class="row"><button class="ghost" data-act="editx">Annuler la modification</button><button class="ghost" data-act="unset" data-i="${d.edit}">Supprimer cette série</button></div>`:""}
+ <div class="sets">${d.sets.map((x,i)=>`<button data-act="edit" data-i="${i}" class="${d.edit===i?"editing":""}" aria-label="Modifier la série ${i+1}">${i+1} · ${kgS(x.kg)} kg × ${x.r}${x.n?" · note":""}</button>`).join("")}</div>${setNotes(d.sets)?`<p class="sm mut" style="margin:0">${esc(setNotes(d.sets))}</p>`:""}
  ${n?`<div class="sm mut">Ressenti</div><div class="feel">${Object.entries(FEEL).map(([k,t])=>`<button data-act="feel" data-f="${k}" class="${d.feel===k?"on":""}">${t}</button>`).join("")}</div>
  <input class="note" id="note" placeholder="Note sur l'exercice (facultatif)" value="${esc(d.note||"")}">`:""}
  <div class="row">${e.a?`<button class="ghost" data-act="alt" ${n?"disabled":""}>${d.alt?"Revenir à : "+esc(e.m.n):"Remplaçant : "+esc(e.a.n)}</button>`:""}${n<e.s?`<button class="ghost" data-act="later">Machine prise : plus tard</button>`:""}</div>
@@ -271,6 +273,7 @@ document.addEventListener("click",async ev=>{const b=ev.target.closest("[data-ac
  else if(a==="kg"||a==="rp"){const e=P[D.seance].ex[D.cur],d=D.slots[e.k],v=variant(e,d.alt);
   if(a==="kg"){d.kg=Math.max(0,Math.round(((d.kg||0)+ +b.dataset.d*v.inc)*100)/100)}else d.r=Math.max(1,(d.r||0)+ +b.dataset.d);saveDraft();render()}
  else if(a==="set"){const e=P[D.seance].ex[D.cur],d=D.slots[e.k];if(d.kg==null){toast("Indique la charge");return}
+  if(d.edit!=null){const o=d.sets[d.edit];o.kg=d.kg;o.r=d.r;if(d.sn)o.n=d.sn;else delete o.n;d.edit=null;d.sn="";store.setDraft(D);render();return}
   const o={r:d.r,kg:d.kg};if(d.sn)o.n=d.sn;d.sets.push(o);d.sn="";d.later=false;
   const pe=pairOf(e),pd=pe&&D.slots[pe.k],ex=P[D.seance].ex;
   if(pe&&!d.solo&&!pd.later){
@@ -279,9 +282,11 @@ document.addEventListener("click",async ev=>{const b=ev.target.closest("[data-ac
     if(c.length){c.sort((x,y)=>D.slots[ex[x].k].sets.length-D.slots[ex[y].k].sets.length||x-y);D.cur=c[0]}}
   }else startRest(restOf(e));
   store.setDraft(D);render()}
- else if(a==="unset"){const e=P[D.seance].ex[D.cur],d=D.slots[e.k];if(await ask("Supprimer la série "+(+b.dataset.i+1)+" ?","Supprimer")){d.sets.splice(+b.dataset.i,1);store.setDraft(D);render()}}
+ else if(a==="unset"){const e=P[D.seance].ex[D.cur],d=D.slots[e.k];if(await ask("Supprimer la série "+(+b.dataset.i+1)+" ?","Supprimer")){d.sets.splice(+b.dataset.i,1);d.edit=null;d.sn="";store.setDraft(D);render()}}
+ else if(a==="edit"){const e=P[D.seance].ex[D.cur],d=D.slots[e.k],x=d.sets[+b.dataset.i];d.edit=+b.dataset.i;d.kg=x.kg;d.r=x.r;d.sn=x.n||"";saveDraft();render()}
+ else if(a==="editx"){const e=P[D.seance].ex[D.cur],d=D.slots[e.k];d.edit=null;d.kg=null;d.r=null;d.sn="";saveDraft();render()}
  else if(a==="feel"){const d=D.slots[P[D.seance].ex[D.cur].k];d.feel=d.feel===b.dataset.f?null:b.dataset.f;saveDraft();render()}
- else if(a==="alt"){const e=P[D.seance].ex[D.cur],d=D.slots[e.k];d.alt=!d.alt;d.kg=null;d.r=null;saveDraft();render()}
+ else if(a==="alt"){const e=P[D.seance].ex[D.cur],d=D.slots[e.k];d.alt=!d.alt;d.kg=null;d.r=null;d.edit=null;saveDraft();render()}
  else if(a==="later"){const ex=P[D.seance].ex,d=D.slots[ex[D.cur].k];d.later=true;
   let i=-1;for(let j=1;j<=6;j++){const c=(D.cur+j)%6;if(c!==D.cur&&slotState(ex[c])!=="done"&&!D.slots[ex[c].k].later){i=c;break}}
   if(i<0)for(let j=1;j<=6;j++){const c=(D.cur+j)%6;if(slotState(ex[c])!=="done"){i=c;break}}
